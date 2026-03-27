@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KING BINGO - FULL SYSTEM</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/seedrandom/3.0.5/seedrandom.min.js"></script>
+    <style>
+        :root { --gold: #ffd700; --dark: #0a0a0a; --green: #2ecc71; --orange: #f39c12; --white: #ffffff; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--dark); color: var(--white); margin: 0; text-align: center; user-select: none; }
+
+        /* Headers & Stats */
+        .header { display: grid; grid-template-columns: repeat(4, 1fr); background: #000; padding: 12px 5px; border-bottom: 2px solid var(--gold); position: sticky; top: 0; z-index: 1000; }
+        .header div { font-size: 10px; color: #888; text-transform: uppercase; }
+        .header span { display: block; color: var(--gold); font-size: 14px; font-weight: bold; }
+
+        /* Dynamic Banner */
+        .sync-banner { background: linear-gradient(90deg, #d35400, #f39c12); color: black; font-weight: 900; padding: 10px; font-size: 18px; border-bottom: 1px solid black; }
+
+        /* Ball History Row */
+        .history-row { display: flex; overflow-x: auto; gap: 8px; padding: 10px; background: #111; border-bottom: 1px solid #333; height: 35px; align-items: center; }
+        .h-ball { min-width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--gold); display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--gold); font-weight: bold; background: #000; }
+
+        /* Card Selection Grid */
+        .pool-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 15px; height: 300px; overflow-y: auto; background: #050505; }
+        .pool-btn { background: #1a1a1a; color: #666; border: 1px solid #333; padding: 15px 0; border-radius: 12px; font-weight: bold; font-size: 15px; }
+        .pool-btn.selected { border: 2.5px solid var(--gold); color: var(--gold); background: #1a1a00; }
+
+        /* Action Buttons */
+        .btn-main { background: linear-gradient(180deg, var(--orange), #d35400); border: none; padding: 20px; width: 92%; border-radius: 50px; color: white; font-size: 22px; font-weight: 900; margin: 15px 0; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        .btn-main:active { transform: scale(0.98); }
+
+        /* Admin & Forms */
+        #admin-panel { background: #1a1a1a; border: 2px dashed var(--gold); margin: 15px; padding: 20px; border-radius: 20px; display: none; }
+        input, select { width: 90%; padding: 15px; margin: 10px 0; border-radius: 12px; border: 1px solid #333; background: #000; color: white; text-align: center; font-size: 16px; }
+
+        /* Bingo Card UI */
+        .card-unit { background: #111; border: 2px solid #333; border-radius: 15px; padding: 10px; margin-bottom: 25px; }
+        .bingo-table { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+        .cell { aspect-ratio: 1; background: white; color: black; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 18px; border-radius: 6px; }
+        .cell.marked { background: var(--green) !important; color: white !important; animation: pop 0.3s ease; }
+
+        /* Modals */
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); display: none; align-items: center; justify-content: center; z-index: 5000; }
+        .modal-content { background: #161616; padding: 25px; border-radius: 25px; border: 2px solid var(--gold); width: 85%; }
+
+        .screen { display: none; } .active { display: block; }
+        @keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+    </style>
+</head>
+<body>
+
+    <div id="scr-login" class="screen active">
+        <h1 style="color:var(--gold); margin-top:80px; font-size: 50px; letter-spacing: 2px;">KING BINGO</h1>
+        <div style="background:rgba(255,215,0,0.1); border:1px solid var(--gold); padding:15px; margin:20px; border-radius:15px;">
+            <p style="margin:0; font-size: 18px;">አዲስ ተጫዋች ነዎት?</p>
+            <p style="margin:5px 0; color:var(--green); font-weight:bold; font-size: 22px;">+ 50 ETB BONUS</p>
+        </div>
+        <input type="number" id="phone-id" placeholder="የስልክ ቁጥር (ID) ያስገቡ">
+        <button class="btn-main" onclick="handleLogin()">ወደ ጨዋታ ይግቡ</button>
+        <p onclick="openAdmin()" style="color:#222; margin-top:50px; font-size: 12px;">ADMIN ACCESS</p>
+    </div>
+
+    <div id="admin-panel">
+        <h3 style="color:var(--gold)">የአድሚን መቆጣጠሪያ (ብር መሙያ)</h3>
+        <input type="number" id="adm-target" placeholder="የተጫዋች ስልክ (ID)">
+        <input type="number" id="adm-amt" placeholder="የሚሞላ ብር መጠን">
+        <button class="btn-main" style="background:var(--green)" onclick="adminAddMoney()">ብር ጨምር</button>
+        <button onclick="document.getElementById('admin-panel').style.display='none'" style="color:red; background:none; border:none; margin-top:10px;">ዝጋ</button>
+    </div>
+
+    <div id="scr-lobby" class="screen">
+        <div class="header">
+            <div onclick="openModal('deposit')">WALLET<span id="s-wal">0.00</span></div>
+            <div>PHONE<span id="s-phone">--</span></div>
+            <div>STAKE<span>10.00</span></div>
+            <div onclick="openModal('withdraw')">WITHDRAW<span style="color:var(--orange)">Request</span></div>
+        </div>
+        <div class="sync-banner" id="sync-timer">ቀጣይ ጨዋታ ለመጀመር፡ 30s</div>
+        <div class="pool-grid" id="pool"></div>
+        <button class="btn-main" id="join-btn" onclick="joinGame()">JOIN GAME (10 ETB)</button>
+        <p id="wait-msg" style="display:none; color:var(--gold); font-weight:bold; font-size: 18px; margin-top:20px;">
+            ተመዝግበዋል! ጨዋታው ሲጀምር በራሱ ያስገባዎታል...
+        </p>
+    </div>
+
+    <div id="scr-live" class="screen">
+        <div class="header">
+            <div>WALLET<span id="l-wal">0.00</span></div>
+            <div>BALLS<span id="l-cnt">0</span></div>
+            <div>ORDER<span>4 መስመር</span></div>
+            <div onclick="location.reload()" style="color:red">EXIT</div>
+        </div>
+        <div class="history-row" id="h-row"></div>
+        <div id="ball-box" style="font-size:110px; color:var(--gold); font-weight:900; margin:20px; text-shadow: 0 0 20px rgba(255,215,0,0.5);">-</div>
+        <div id="live-cards" style="padding:10px;"></div>
+        <button class="btn-main" onclick="claimBingo()">BINGO!</button>
+    </div>
+
+    <div id="modal-deposit" class="modal">
+        <div class="modal-content">
+            <h2 style="color:var(--green)">Deposit (ብር መሙያ)</h2>
+            <div style="background:#222; padding:15px; border-radius:12px; text-align:left; font-size:14px; margin-bottom:15px; border-left:4px solid var(--green);">
+                CBE: 1000299563387 (ሰመሃር)<br>Telebirr: 0998012433 (ፉአድ)
+            </div>
+            <input type="number" id="d-amt" placeholder="የላኩት የብር መጠን">
+            <button class="btn-main" onclick="sendToBot('Deposit')">መረጃውን ላክ</button>
+            <button onclick="closeModals()" style="background:none; border:none; color:#888;">ተመለስ</button>
+        </div>
+    </div>
+
+    <div id="modal-withdraw" class="modal">
+        <div class="modal-content">
+            <h2 style="color:var(--orange)">Withdraw (ብር ማውጫ)</h2>
+            <p style="font-size:12px; color:#aaa;">ዝቅተኛው የማውጫ መጠን 100 ብር ነው።</p>
+            <input type="number" id="w-amt" placeholder="የሚወጣ ብር መጠን">
+            <input type="text" id="w-acc" placeholder="የአካውንት ስም እና ቁጥር">
+            <button class="btn-main" onclick="sendToBot('Withdraw')">ጥያቄውን ላክ</button>
+            <button onclick="closeModals()" style="background:none; border:none; color:#888;">ተመለስ</button>
+        </div>
+    </div>
+
+    <script>
+        // --- ቴሌግራም ኮንፊግ ---
+        const BOT_TOKEN = "7617206551:AAHCRStJkYYgpGq1uMlTDUYxwLCBk6MXFSI";
+        const MY_CHAT_ID = "6375051910"; 
+
+        let db = JSON.parse(localStorage.getItem('bingo_v7_db')) || {};
+        let myPhone = "", selectedIDs = [], drawn = [], isLive = false, isJoined = false;
+
+        function handleLogin() {
+            myPhone = document.getElementById('phone-id').value;
+            if(myPhone.length < 10) return alert("እባክዎ ትክክለኛ ስልክ ቁጥር ያስገቡ!");
+            
+            if(!db[myPhone]) {
+                db[myPhone] = { balance: 50.00 }; // የ 50 ብር ቦነስ
+                saveDB();
+                alert("እንኳን ደህና መጡ! የ 50 ብር ቦነስ ዋሌትዎ ላይ ተጨምሯል።");
+            }
+            
+            document.getElementById('scr-login').classList.remove('active');
+            document.getElementById('scr-lobby').classList.add('active');
+            updateUI(); initPool(); startSyncTimer();
+        }
+
+        function initPool() {
+            const p = document.getElementById('pool');
+            for(let i=1; i<=100; i++) {
+                let b = document.createElement('button');
+                b.className = 'pool-btn'; b.innerText = i; b.id = 'btn-'+i;
+                b.onclick = () => {
+                    if(selectedIDs.includes(i)) {
+                        selectedIDs = selectedIDs.filter(x=>x!==i);
+                        b.classList.remove('selected');
+                    } else if(selectedIDs.length < 3) {
+                        selectedIDs.push(i);
+                        b.classList.add('selected');
+                    }
+                };
+                p.appendChild(b);
+            }
+        }
+
+        function startSyncTimer() {
+            setInterval(() => {
+                let timeLeft = 30 - (new Date().getSeconds() % 30);
+                document.getElementById('sync-timer').innerText = `ቀጣይ ጨዋታ ለመጀመር፡ ${timeLeft}s`;
+
+                if(timeLeft === 1 && isJoined && !isLive) {
+                    setTimeout(launchLiveGame, 1000);
+                }
+                if(timeLeft === 30) { 
+                    isLive = false; isJoined = false; drawn = [];
+                    document.getElementById('join-btn').style.display = 'block';
+                    document.getElementById('wait-msg').style.display = 'none';
+                }
+            }, 1000);
+        }
+
+        function joinGame() {
+            if(selectedIDs.length === 0) return alert("እባክዎ ቢያንስ 1 ካርቴላ ይምረጡ!");
+            let cost = selectedIDs.length * 10;
+            if(db[myPhone].balance < cost) return alert("በቂ ብር የለም! እባክዎ ብር ይሙሉ (Deposit)።");
+
+            isJoined = true;
+            document.getElementById('join-btn').style.display = 'none';
+            document.getElementById('wait-msg').style.display = 'block';
+        }
+
+        function launchLiveGame() {
+            isLive = true;
+            db[myPhone].balance -= selectedIDs.length * 10; 
+            saveDB(); updateUI();
+            
+            document.getElementById('scr-lobby').classList.remove('active');
+            document.getElementById('scr-live').classList.add('active');
+            
+            const container = document.getElementById('live-cards');
+            container.innerHTML = "";
+            selectedIDs.forEach(id => {
+                let div = document.createElement('div'); div.className = "card-unit";
+                div.innerHTML = `<div style="color:var(--gold); text-align:left; font-size:12px; margin-bottom:5px;">ካርቴላ #${id}</div><div class="bingo-table" id="card-${id}"></div>`;
+                container.appendChild(div);
+                buildTable(id);
+            });
+            startCallingLogic();
+        }
+
+        function buildTable(id) {
+            const table = document.getElementById('card-'+id);
+            Math.seedrandom(id);
+            for(let i=0; i<25; i++) {
+                let val = i === 12 ? "K" : Math.floor(Math.random()*75)+1;
+                table.innerHTML += `<div class="cell ${val==='K'?'marked':''}" id="c-${id}-${i}">${val}</div>`;
+            }
+        }
+
+        function startCallingLogic() {
+            let seed = new Date().getMinutes();
+            Math.seedrandom(seed);
+            let loop = setInterval(() => {
+                if(!isLive) return clearInterval(loop);
+                let ball = Math.floor(Math.random()*75)+1;
+                if(!drawn.includes(ball)) {
+                    drawn.push(ball);
+                    document.getElementById('ball-box').innerText = ball;
+                    document.getElementById('l-cnt').innerText = drawn.length;
+                    const h = document.getElementById('h-row');
+                    h.innerHTML = `<div class="h-ball">${ball}</div>` + h.innerHTML;
+                    
+                    // Auto-mark logic
+                    document.querySelectorAll('.cell').forEach(cell => {
+                        if(cell.innerText == ball) cell.classList.add('marked');
+                    });
+                }
+            }, 4000);
+        }
+
+        function sendToBot(type) {
+            let amt = type === 'Deposit' ? document.getElementById('d-amt').value : document.getElementById('w-amt').value;
+            let acc = type === 'Withdraw' ? document.getElementById('w-acc').value : "N/A";
+            
+            if(type === 'Withdraw' && parseFloat(amt) < 100) return alert("ዝቅተኛው የማውጫ መጠን 100 ብር ነው!");
+            if(type === 'Withdraw' && parseFloat(amt) > db[myPhone].balance) return alert("በዋሌትዎ ውስጥ በቂ ብር የለም!");
+
+            let text = `🔔 *${type} Request*\n👤 Phone: ${myPhone}\n💰 Amount: ${amt} ETB\n💳 Account: ${acc}`;
+            fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage?chat_id=${MY_CHAT_ID}&text=${encodeURIComponent(text)}&parse_mode=Markdown`)
+            .then(() => {
+                alert("ጥያቄዎ በተሳካ ሁኔታ ተልኳል!");
+                if(type === 'Withdraw') { db[myPhone].balance -= parseFloat(amt); saveDB(); updateUI(); }
+                closeModals();
+            });
+        }
+
+        function openAdmin() {
+            if(prompt("Admin Password:") === "1234") document.getElementById('admin-panel').style.display = 'block';
+        }
+
+        function adminAddMoney() {
+            let target = document.getElementById('adm-target').value;
+            let amt = parseFloat(document.getElementById('adm-amt').value);
+            if(db[target]) {
+                db[target].balance += amt;
+                saveDB(); updateUI();
+                alert(`ተሳክቷል! ለ ${target} ${amt} ብር ተሞልቷል።`);
+            } else { alert("ተጫዋቹ አልተገኘም!"); }
+        }
+
+        function updateUI() {
+            if(myPhone && db[myPhone]) {
+                document.getElementById('s-wal').innerText = db[myPhone].balance.toFixed(2);
+                document.getElementById('l-wal').innerText = db[myPhone].balance.toFixed(2);
+                document.getElementById('s-phone').innerText = myPhone;
+            }
+        }
+        function saveDB() { localStorage.setItem('bingo_v7_db', JSON.stringify(db)); }
+        function openModal(t) { document.getElementById('modal-'+t).style.display='flex'; }
+        function closeModals() { document.querySelectorAll('.modal').forEach(m=>m.style.display='none'); }
+        function claimBingo() { alert("ቢንጎ ተፈትሾ ለባለቤቱ ተልኳል!"); location.reload(); }
+    </script>
+</body>
+</html>
